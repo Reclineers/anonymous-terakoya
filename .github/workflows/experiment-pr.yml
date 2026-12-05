@@ -50,10 +50,10 @@ jobs:
           files = get(base + "/files?per_page=100")
           if len(files) != count:
               raise SystemExit("Incomplete diff")
-          pattern = r"experiments/[a-z0-9][a-z0-9-]*/(?:[a-zA-Z0-9][a-zA-Z0-9._-]*\.md)"
+          pattern = r"docs/(?:experiments|design)/[a-z0-9][a-z0-9-]*/(?:[a-zA-Z0-9][a-zA-Z0-9._-]*\.md)"
           if any(f["status"] != "added" or not re.fullmatch(pattern, f["filename"]) for f in files):
-              raise SystemExit("Only new experiment Markdown files may be merged by this workflow")
+              raise SystemExit("Only new Markdown files under docs/experiments or docs/design may pass this workflow")
           if get(base)["head"]["sha"] != sha:
               raise SystemExit("PR changed during validation")
-          print(f"Validated {count} new experiment Markdown file(s).")
+          print(f"Validated {count} new documentation Markdown file(s).")
           PY
