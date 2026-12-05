@@ -1,0 +1,59 @@
+name: Experiment PR scope
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  pull-requests: read
+jobs:
+  experiment-pr-scope:
+    name: Experiment PR scope
+    if: github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id && startsWith(github.event.pull_request.head.ref, 'codex/experiments-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check experiment paths against the GitHub API
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.request
+          
+          repo = os.environ["REPO"]
+          number = int(os.environ["PR"])
+          sha = os.environ["HEAD_SHA"]
+          if repo != "Reclineers/anonymous-terakoya" or not re.fullmatch(r"[0-9a-f]{40}", sha) or number < 1:
+              raise SystemExit("Unexpected repository, PR, or commit")
+          base = f"https://api.github.com/repos/{repo}/pulls/{number}"
+          headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"}
+          
+          def get(url):
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  return json.load(response)
+          
+          pr = get(base)
+          if (pr["head"]["sha"] != sha or pr["head"]["repo"]["id"] != 896389511
+                  or pr["base"]["repo"]["id"] != 896389511 or pr["base"]["ref"] != "develop"
+                  or not re.fullmatch(r"codex/experiments-\d{4}-\d{2}-\d{2}(?:-[a-z0-9-]+)?", pr["head"]["ref"])):
+              raise SystemExit("Unexpected PR destination or revision")
+          count = pr["changed_files"]
+          if not 1 <= count <= 100:
+              raise SystemExit("Unexpected file count")
+          files = get(base + "/files?per_page=100")
+          if len(files) != count:
+              raise SystemExit("Incomplete diff")
+          pattern = r"experiments/[a-z0-9][a-z0-9-]*/(?:[a-zA-Z0-9][a-zA-Z0-9._-]*\.md)"
+          if any(f["status"] != "added" or not re.fullmatch(pattern, f["filename"]) for f in files):
+              raise SystemExit("Only new experiment Markdown files may be merged by this workflow")
+          if get(base)["head"]["sha"] != sha:
+              raise SystemExit("PR changed during validation")
+          print(f"Validated {count} new experiment Markdown file(s).")
+          PY
