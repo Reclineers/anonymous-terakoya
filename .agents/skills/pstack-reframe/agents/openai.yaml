@@ -1,0 +1,5 @@
+interface:
+  display_name: "pstack reframe（寺子屋版）"
+  short_description: "設計や実験の問いを、検証可能な専門用語で言い直す"
+policy:
+  allow_implicit_invocation: false
