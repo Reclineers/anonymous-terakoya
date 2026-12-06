@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>境目 | 画像の前後比較</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:16px/1.6 system-ui,sans-serif;background:#111716;color:#edf4ed}
+body{margin:0}
+main{max-width:55rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
+h1{font-size:2.8rem;line-height:1.15;margin:.2rem 0 .5rem}
+p{margin:.4rem 0 1rem}
+small,.muted{color:#afc1b8}
+fieldset{border:1px solid #50625b;border-radius:.65rem;padding:.7rem 1rem;margin:1.25rem 0}
+.inputs,.controls{display:flex;flex-wrap:wrap;gap:.8rem 1rem;align-items:center}
+label.file{flex:1 1 13rem;min-width:0}
+input[type=file]{display:block;max-width:100%;margin:.25rem 0}
+button{background:#243630;color:inherit;border:1px solid #82968b;border-radius:.4rem;padding:.5rem .7rem;font:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #aaf1c5;outline-offset:3px}
+#frame{position:relative;border:1px solid #63756c;overflow:hidden;line-height:0;--split:50%;width:100%;background:repeating-conic-gradient(#22312d 0% 25%,#172420 0% 50%) 50%/16px 16px}
+#before{display:block;width:100%;height:auto;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#after{position:absolute;inset:0;width:100%;height:100%;clip-path:inset(0 0 0 var(--split))}
+#line{pointer-events:none;position:absolute;top:0;bottom:0;left:var(--split);border-left:2px solid white;box-shadow:0 0 0 1px #111}
+.controls{margin-top:.7rem}
+input[type=range]{flex:1 1 12rem;min-width:0;accent-color:#aaf1c5}
+output{min-width:4ch;text-align:end}
+#state{min-height:1.6em;margin-bottom:.5rem}
+</style>
+<main>
+  <small>LOCAL IMAGE COMPARISON</small>
+  <h1>境目</h1>
+  <p>同じ位置で、何が変わった？ 左に変更前、右に変更後。画像はこのブラウザの外に出ない。</p>
+  <fieldset>
+    <legend>比べる画像（縦横のピクセル数が同じもの）</legend>
+    <div class="inputs">
+      <label class="file">変更前 <input id="a" type="file" accept="image/png,image/jpeg,image/webp,image/avif"></label>
+      <label class="file">変更後 <input id="b" type="file" accept="image/png,image/jpeg,image/webp,image/avif"></label>
+      <button id="demo" type="button">見本に戻す</button>
+    </div>
+  </fieldset>
+  <p id="state" class="muted" role="status"></p>
+  <div id="frame" hidden>
+    <img id="before" alt="変更前の画像">
+    <img id="after" alt="変更後の画像">
+    <div id="line" aria-hidden="true"></div>
+  </div>
+  <div class="controls">
+    <button id="allBefore" type="button">変更前だけ</button>
+    <label for="split">境目</label>
+    <input id="split" type="range" min="0" max="100" value="50">
+    <output id="percent" for="split">50%</output>
+    <button id="allAfter" type="button">変更後だけ</button>
+  </div>
+  <p class="muted"><small>PNG・JPEG・WebP・AVIF（ブラウザで開けるもの）。画像を縮小表示しても比率は変えない。同じ位置で撮ったスクリーンショット向け。</small></p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const files = [$('a'), $('b')];
+const images = [$('before'), $('after')];
+const frame = $('frame');
+const split = $('split');
+const endpoints = [$('allBefore'), $('allAfter')];
+let generation = 0;
+let urls = [];
+function setSplit(value) {
+  split.value = value;
+  const label = split.value + '%';
+  frame.style.setProperty('--split', label);
+  $('percent').value = label;
+  split.setAttribute('aria-valuetext', '変更前 ' + label);
+  $('line').hidden = value === 0 || value === 100;
+}
+function state(message, ready) {
+  $('state').textContent = message;
+  frame.hidden = !ready;
+  for (const control of [split, ...endpoints]) control.disabled = !ready;
+}
+function reset() {
+  generation++;
+  for (const url of urls) URL.revokeObjectURL(url);
+  urls = [];
+  for (const img of images) img.removeAttribute('src');
+  return generation;
+}
+function sample(after) {
+  const x = after ? 421 : 397;
+  const color = after ? '#b9e8d2' : '#e6aa83';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="530" viewBox="0 0 960 530">
+  <rect width="960" height="530" fill="#162722"/>
+  <path d="M300 0v530M480 0v530M660 0v530M0 265h960" stroke="#334c43" stroke-dasharray="5 6"/>
+  <rect x="250" y="110" width="460" height="310" rx="24" fill="#284039" stroke="#527266"/>
+  <text x="480" y="200" font-size="28" fill="#d4dfd7" text-anchor="middle" font-family="sans-serif">NIGHT GARDEN</text>
+  <text x="480" y="249" font-size="16" fill="#b9cdc5" text-anchor="middle" font-family="sans-serif">An evening walk</text>
+  <rect x="${x}" y="286" width="118" height="48" rx="24" fill="${color}"/>
+  <text x="${x + 59}" y="317" font-size="18" fill="#14231d" text-anchor="middle" font-family="sans-serif">Enter</text></svg>`;
+  return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
+async function present(sources, id, demo) {
+  try {
+    for (const [i, img] of images.entries()) img.src = sources[i];
+    await Promise.all(images.map(img => img.decode()));
+  } catch {
+    if (id === generation) { reset(); state('画像を開けなかった。対応する形式の画像を選び直してね。', false); }
+    return;
+  }
+  if (id !== generation) return;
+  const [[w, h],[w2, h2]] = images.map(img => [img.naturalWidth, img.naturalHeight]);
+  if (w !== w2 || h !== h2) {
+    reset();
+    state(`サイズが違うので重ねられない（変更前 ${w}×${h}、変更後 ${w2}×${h2}）。`, false);
+    return;
+  }
+  setSplit(50);
+  state(demo ? '見本：ボタンの色と位置が変わっている。' : `${w}×${h} px、画像を読み込み済み。`, true);
+}
+function local() {
+  const id = reset();
+  const pair = files.map(input => input.files[0]);
+  if (!pair.every(Boolean)) { state('変更前と変更後、両方の画像を選んでね。', false); return; }
+  if (pair.some(file => !/^image\/(png|jpeg|webp|avif)$/.test(file.type))) {
+    state('PNG・JPEG・WebP・AVIFの画像を選んでね。', false); return;
+  }
+  state('画像を読み込み中。', false);
+  urls = pair.map(file => URL.createObjectURL(file));
+  void present(urls, id, false);
+}
+function demo() {
+  const id = reset();
+  for (const input of files) input.value = '';
+  state('見本を読み込み中。', false);
+  void present([sample(false), sample(true)], id, true);
+}
+for (const input of files) input.addEventListener('change', local);
+$('demo').addEventListener('click', demo);
+split.addEventListener('input', () => setSplit(Number(split.value)));
+endpoints[0].addEventListener('click', () => setSplit(100));
+endpoints[1].addEventListener('click', () => setSplit(0));
+demo();
+</script>
+</html>
