@@ -1,0 +1,42 @@
+name: Harness and prototype checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Harness, hooks, and prototype checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run deterministic harness checks with run_id verdict
+        env:
+          RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          python3 tools/check_harness.py --run-id "$RUN_ID" --json-out /tmp/terakoya-harness-verdict.json
+          python3 tools/check_harness.py --verify-verdict /tmp/terakoya-harness-verdict.json --expected-run-id "$RUN_ID"
+
+      - name: Run harness and hook unit tests
+        run: python3 -m unittest discover -s tools/tests -v
+
+      - name: Run image-wipe state transition tests
+        run: node services/image-wipe/state-test.cjs services/image-wipe/index.html
