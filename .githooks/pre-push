@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "${ALLOW_PROTECTED_PUSH:-0}" = "1" ]; then
+  exit 0
+fi
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/develop" ] || [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "[pre-push] ブロック: 保護ブランチ（${remote_ref#refs/heads/}）への直接 push は禁止されています（PR 経由で反映してください）。" >&2
+    exit 1
+  fi
+done
